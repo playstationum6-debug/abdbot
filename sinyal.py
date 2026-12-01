@@ -20,11 +20,12 @@ import time
 from datetime import datetime
 
 import formasyon
-try:
-    from emir_onay import kirilim_emir_onayi
-except Exception:
-    kirilim_emir_onayi = None
 
+try:
+    import webull                      # emir defteri (Seviye 2) analizi; yoksa bot eskisi gibi çalışır
+except Exception:
+    webull = None
+EMIR_ONAY = os.getenv("EMIR_ONAY", "1") == "1"
 
 SETUP_AD = {
     "orb": "Açılış aralığı kırılımı",
@@ -768,6 +769,11 @@ class Engine:
         vol_ok = volr >= (EXT_MIN_VOLR if ext and not runner else ONAY_VOLR) and x["v"] >= ONAY_VOL_KIRILIM * (x["prev_v"] or 0)
         if not vol_ok:
             return out
+        if EMIR_ONAY and webull and not getattr(self, "bt_mode", False):
+            try:
+                webull.izle(sym)                           # arka planda emir defteri örneklemeye başla (erime tespiti için)
+            except Exception:
+                pass
         for d in ((1,) if runner else (1, -1)):
             if d > 0:
                 lv = [("hod2", "gün tepesi"), ("pmh2", "piyasa öncesi tepesi"), ("pdh", "önceki gün tepesi"),
@@ -810,6 +816,15 @@ class Engine:
                 if ONAY_MACD and not _momentum_ok(x, d):
                     self._red(sym, x, "onay", "MACD momentumu kırılımı desteklemiyor")
                     break
+                eo = None
+                if EMIR_ONAY and webull and d > 0 and not getattr(self, "bt_mode", False):
+                    try:
+                        eo = webull.onay(sym)              # veri yoksa onay=None: botu engellemez
+                    except Exception:
+                        eo = None
+                    if eo and eo.get("onay") is False:
+                        self._red(sym, x, "onay", "Emir defteri: " + str(eo.get("not")))
+                        break
                 if not self._ready(sym, "onay", d, T):
                     break
                 base_stop = (min(pl, R) - 0.1 * atr) if d > 0 else (max(ph, R) + 0.1 * atr)
@@ -824,7 +839,12 @@ class Engine:
                        "Giriş onay mumu kapanır kapanmaz (1 dk trader)"]
                 if ONAY_MACD and x.get("macd_h"):
                     why.append("MACD momentumu kırılım yönünde ve artıyor")
-                out.append(("onay", d, c, stop, risk, 56 if key in ("rh10", "rl10") else 58, why))
+                conf_ = 56 if key in ("rh10", "rl10") else 58
+                if eo and eo.get("onay"):
+                    why.append(f"Emir defteri: alıcı %{eo['oran']}, {eo['not']}")
+                    if eo.get("satici_eriyor"):
+                        conf_ += 4
+                out.append(("onay", d, c, stop, risk, conf_, why))
                 break
         return out
 
@@ -1488,22 +1508,7 @@ class Engine:
         tgt = self._tgt_over.pop((sym, T, setup, d), None) or \
             entry + d * (R_SICRAMA if setup in ("sicrama", "kirilim") else R_RUNNER if runner else R_SETUP.get(setup, R_MULT)) * risk
         feats = self._features(sym, x, d)
-      
-              conf0 = conf
-        if kirilim_emir_onayi and not getattr(self, "bt_mode", False) and d > 0:
-            try:
-                onay, eb_skor, eb_detay = kirilim_emir_onayi(sym, izleme_saniyesi=1)
-                if "hata" not in eb_detay:
-                    if onay:
-                        conf += 10
-                        why = list(why) + [f"Emir defteri onaylı ({eb_skor}/100): Alış {eb_detay['alis']} · Satış {eb_detay['satis']}"]
-                    elif eb_skor < 35:
-                        conf -= 15
-                        why = list(why) + [f"Emir defteri zayıf ({eb_skor}/100): Alış {eb_detay['alis']} · Satış {eb_detay['satis']} (dikkat)"]
-                    conf = int(max(0, min(100, conf)))
-            except Exception:
-                pass
-
+        conf0 = conf
         if self.learner:
             try:
                 conf, notes = self.learner.adjust(setup, ses, conf, feats)

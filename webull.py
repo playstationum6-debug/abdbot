@@ -102,7 +102,7 @@ def _kum(liste):
     return out
 
 
-def emir_defteri(sym):
+def _hesapla(sym):
     sym = (sym or "NVDA").upper()[:8]
     veri, hata = _cek(sym)
     if hata:
@@ -138,12 +138,57 @@ def emir_defteri(sym):
     }
 
 
+IZLE = {}
+_IZ_KILIT = threading.Lock()
+_iz_thread = None
+ORAN_MIN = float(os.environ.get("EMIR_ORAN_MIN", "50"))
+
+
+def _orneklem():
+    while True:
+        time.sleep(4)
+        simdi = time.time()
+        with _IZ_KILIT:
+            for s in [s for s, t in IZLE.items() if simdi - t >= 600]:
+                IZLE.pop(s, None)
+            liste = list(IZLE)
+        if not liste:
+            return
+        for s in liste:
+            try:
+                _hesapla(s)
+            except Exception:
+                pass
+
+
+def izle(sym):
+    """Sembolü 10 dk boyunca 4 sn'de bir örnekle (erime için geçmiş birikir). En fazla 10 sembol."""
+    global _iz_thread
+    sym = (sym or "").upper()[:8]
+    if not sym:
+        return
+    with _IZ_KILIT:
+        IZLE[sym] = time.time()
+        if len(IZLE) > 10:
+            IZLE.pop(min(IZLE, key=IZLE.get), None)
+        if _iz_thread is None or not _iz_thread.is_alive():
+            _iz_thread = threading.Thread(target=_orneklem, daemon=True)
+            _iz_thread.start()
+
+
+def emir_defteri(sym):
+    izle(sym)
+    return _hesapla(sym)
+
+
 def onay(sym):
-    # Bota bağlamak için: veri yoksa onay None döner, yani botu engellememeli
+    # Veri yoksa onay None döner: botu engellememeli. False: alıcı oranı düşük veya alıcı duvarı eriyor.
     d = emir_defteri(sym)
     if d.get("hata"):
-        return {"onay": None, "oran": None, "not": d["hata"]}
-    return {"onay": d["onay"], "oran": d["oran"], "not": d["not"]}
+        return {"onay": None, "oran": None, "not": d["hata"], "satici_eriyor": False}
+    al_er = any(e["taraf"] == "alıcı" for e in d["erime"])
+    sat_er = any(e["taraf"] == "satıcı" for e in d["erime"])
+    return {"onay": d["oran"] >= ORAN_MIN and not al_er, "oran": d["oran"], "not": d["not"], "satici_eriyor": sat_er}
 
 
 def _html():
