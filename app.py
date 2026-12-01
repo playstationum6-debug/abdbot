@@ -13043,6 +13043,79 @@ try:
 except Exception:
     pass
 
+_EMIR_C, _EMIR_Y = {}, {}      # sembol -> (zaman, veri): emir defteri 3 sn, yapay zekâ yorumu 45 sn önbellekte
+
+
+def _emir_sembol(s):
+    return re.sub(r"[^A-Z0-9.]", "", (s or "").upper())[:8] or "NVDA"
+
+
+def _emir_izin(request):
+    # EMIR_HERKES=0 yapılırsa sadece yönetici görür (varsayılan: siteyi açabilen herkes)
+    return authorized(request) and (os.getenv("EMIR_HERKES", "1") == "1" or is_admin(request))
+
+
+async def _emir_veri(sym):
+    w = globals().get("webull")
+    if not w:
+        return {"hata": "Emir defteri modülü yok", "sembol": sym}
+    c = _EMIR_C.get(sym)
+    if c and time.time() - c[0] < 3:
+        return c[1]
+    d = await asyncio.to_thread(w.emir_defteri, sym)
+    _EMIR_C[sym] = (time.time(), d)
+    if len(_EMIR_C) > 60:
+        for k in sorted(_EMIR_C, key=lambda k: _EMIR_C[k][0])[:20]:
+            _EMIR_C.pop(k, None)
+    return d
+
+
+@app.get("/api/emir")
+async def api_emir(request: Request, symbol: str = "NVDA"):
+    if not _emir_izin(request):
+        return _yasak()
+    return JSONResponse(await _emir_veri(_emir_sembol(symbol)), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/emiryorum")
+async def api_emiryorum(request: Request, symbol: str = "NVDA"):
+    if not _emir_izin(request):
+        return _yasak()
+    sym = _emir_sembol(symbol)
+    c = _EMIR_Y.get(sym)
+    if c and time.time() - c[0] < 45:
+        return JSONResponse(c[1], headers={"Cache-Control": "no-store"})
+    d = await _emir_veri(sym)
+    if d.get("hata"):
+        return JSONResponse({"yorum": None, "hata": d["hata"]}, headers={"Cache-Control": "no-store"})
+    res = {"yorum": d["not"], "kaynak": "kural"}
+    if YZM.hazir and YZM.kalan() >= 120:
+        def duvar(l):
+            return ", ".join(f"{x[0]:g} ({x[1]:.0f})" for x in sorted(l[:20], key=lambda x: -x[1])[:3])
+        er = "; ".join(f"{e['taraf']} wall {e['fiyat']:g} {e['eski']:.0f}->{e['yeni']:.0f} ({e['durum']})"
+                       for e in d["erime"]) or "none"
+        prompt = ("You are a concise US stock order book (Level 2) analyst. Write exactly 3 short Turkish sentences "
+                  "for a retail trader: who dominates (buyers or sellers), the key bid/ask walls with price levels, "
+                  "and what to watch next. No investment advice, no buy/sell commands. "
+                  'Answer ONLY JSON: {"yorum": "..."}\n'
+                  f"Symbol: {sym}\nBuyer share of top 10 levels: {d['oran']}%\nSpread: {d['fark']}\n"
+                  f"Best bid {d['bid'][0][0]:g}, best ask {d['ask'][0][0]:g}\n"
+                  f"Largest bid walls, price (size): {duvar(d['bid'])}\nLargest ask walls: {duvar(d['ask'])}\n"
+                  f"Walls melting or consumed in the last seconds: {er}\nAuto note: {d['not']}")
+        try:
+            txt, _ = await YZM.cagir(prompt, sicaklik=0.3, en_fazla_bekle=4, uzun=1024, hafif=True, json_=True)
+            js = json.loads(txt[txt.find("{"):txt.rfind("}") + 1]) if txt else {}
+            y = str(js.get("yorum", "")).strip()[:420]
+            if y:
+                res = {"yorum": y, "kaynak": "yz"}
+        except Exception:
+            pass
+    _EMIR_Y[sym] = (time.time(), res)
+    if len(_EMIR_Y) > 60:
+        for k in sorted(_EMIR_Y, key=lambda k: _EMIR_Y[k][0])[:20]:
+            _EMIR_Y.pop(k, None)
+    return JSONResponse(res, headers={"Cache-Control": "no-store"})
+
 
 @app.post("/push/abone")
 async def push_abone(request: Request):

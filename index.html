@@ -275,6 +275,19 @@ h1,h3,.big,.hero .n,.dh .s,.dh .p,.kal,.kv b,.gs .tp b,.cc .p,.hg b,.m3 b,.g4 b,
 .hbx{display:block;padding:10px 0;border-top:1px solid var(--ln);color:inherit;text-decoration:none}.hbx:first-of-type{border-top:0}
 .hbx b{display:block;font-size:14px;font-weight:700;line-height:1.35}.hbx small{font-size:12px;color:var(--mu)}
 </style>
+<style>
+.em .emE{display:flex;justify-content:space-between;font-size:12.5px;font-weight:800;margin-bottom:5px}
+.emB{display:flex;height:9px;border-radius:5px;overflow:hidden;background:#ff4d6d;margin-bottom:12px}.emB i{background:#2ee59d;transition:width .4s}
+.emY{background:rgba(94,240,192,.1);border-radius:14px;padding:11px 13px;font-size:14px;line-height:1.5;margin-bottom:8px}
+.emW{background:rgba(255,200,60,.12);color:#f3c969;border-radius:12px;padding:8px 11px;font-size:12.5px;margin-bottom:6px}
+#emC{width:100%;height:150px;display:block;margin:10px 0 6px}
+.emH{display:grid;grid-template-columns:1fr 1fr;font-size:11.5px;color:var(--mu);padding:4px 6px;border-top:1px solid var(--ln);font-weight:700}.emH span:last-child{text-align:right}
+.emR{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:2px 0}
+.emS{position:relative;display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 6px;overflow:hidden;font-size:13px;font-variant-numeric:tabular-nums}
+.emS i{position:absolute;top:0;bottom:0;opacity:.25}.emS.b i{right:0;background:#2ee59d}.emS.a i{left:0;background:#ff4d6d}
+.emS span,.emS b{position:relative;z-index:1}.emS.b b{color:#2ee59d}.emS.a b{color:#ff4d6d}.emS .k{color:var(--mu)}
+.emBtn{width:100%;margin-top:8px;padding:10px;border-radius:14px;background:var(--c2);border:1px solid var(--ln);color:var(--tx);font-weight:700}
+</style>
 </head>
 <body>
 <div class="konf" id="konf"></div>
@@ -650,6 +663,66 @@ async function karneYukle(){try{const d=await gJ('/api/kk');KK=d;KK._t=Date.now(
   ${(d.ders||[]).length?`<h3>Haftanın dersleri</h3>${d.ders.map((x,i)=>`<div class="gl cd" style="animation-delay:${i*60}ms"><div style="font-weight:800;margin-bottom:6px">${x.iyi?'✅':'❌'} ${esc(x.sym)} <span class="mu" style="font-weight:500">${esc(x.sonuc)}</span></div><div class="mu" style="font-size:14px;line-height:1.5">${x.neden.map(esc).join('<br>')}</div><div style="margin-top:8px;font-size:14px">💡 ${esc(x.ders)}</div></div>`).join('')}`:''}
   ${(d.saglik||[]).length?`<h3>Bot sağlığı</h3><div class="gl cd">${d.saglik.map(s=>`<div class="r" style="font-size:13px">${esc(s)}</div>`).join('')}</div>`:''}`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>{$('kRing').style.strokeDashoffset=C*(1-w/100);sayac($('kW'),w,1600);sayac($('kK'),K.kazanan||0,1200);sayac($('kY'),K.kaybeden||0,1200);if(K.ort_tepe!=null)sayac($('kZ'),K.ort_tepe,1400,fy);for(const i of $('kA').querySelectorAll('[data-w]'))i.style.width=i.dataset.w+'%';if(w>=60)konfeti(24)}))}catch(e){}}
+/* ---------------- emir defteri (seviye 2) */
+let EM={s:null,d:null,y:null,yt:0},emHepsi=false;
+const emF=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(2)+'K':String(Math.round(n));
+async function emirYukle(){
+  const sym=DS;if(!sym)return;
+  let e=$('emirK');
+  if(!e){const a=$('akis');if(!a)return;e=document.createElement('div');e.className='gl cd em';e.id='emirK';a.parentNode.insertBefore(e,a)}
+  try{
+    const r=await fetch('/api/emir?symbol='+encodeURIComponent(sym),{credentials:'same-origin'});
+    if(!r.ok)return;const d=await r.json();
+    if(sym!==DS)return;
+    if(EM.s!==sym)EM={s:sym,d:null,y:null,yt:0};
+    EM.d=d;
+    if(!d.hata&&Date.now()-EM.yt>45000){EM.yt=Date.now();emYorum(sym)}
+    emCiz();
+  }catch(x){}
+}
+async function emYorum(sym){try{const r=await fetch('/api/emiryorum?symbol='+encodeURIComponent(sym),{credentials:'same-origin'});const j=await r.json();if(EM.s===sym){EM.y=j.yorum||null;emCiz()}}catch(x){}}
+function emCiz(){
+  const e=$('emirK');if(!e||!EM.d||EM.s!==DS)return;const d=EM.d;
+  if(d.hata){e.innerHTML='<h4>EMİR DEFTERİ · SEVİYE 2</h4><div class="mu" style="font-size:14px">Bu hisse için emir defteri verisi şu an yok.</div>';return}
+  e.innerHTML=`<h4>EMİR DEFTERİ · SEVİYE 2</h4>
+  <div class="emE"><span class="up">Alıcı %${d.oran}</span><span class="dn">Satıcı %${100-d.oran}</span></div>
+  <div class="emB"><i style="width:${d.oran}%"></i></div>
+  <div class="emY${EM.y?'':' mu'}">🤖 ${esc(EM.y||d.not)}</div>
+  ${(d.erime||[]).map(x=>`<div class="emW">Erime: ${esc(x.taraf)} duvarı ${fp(x.fiyat)}, ${emF(x.eski)} → ${emF(x.yeni)} (${x.sn} sn), ${esc(x.durum)}</div>`).join('')}
+  <canvas id="emC"></canvas>
+  <div class="emH"><span>Boyut · Alış</span><span>Satış · Boyut</span></div>
+  <div id="emT"></div>
+  <button class="emBtn" onclick="emHepsi=!emHepsi;emCiz()">${emHepsi?'Daha az göster':'50 seviyeyi göster'}</button>`;
+  emGrafik(d);emTablo(d);
+}
+function emGrafik(d){
+  const c=$('emC');if(!c)return;const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=150;
+  c.width=w*dpr;c.height=h*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);
+  const B=d.bid,A=d.ask,mn=B[B.length-1][0],mx=A[A.length-1][0],my=Math.max(B[B.length-1][2],A[A.length-1][2]);
+  const X=p=>(p-mn)/(mx-mn||1)*w,Y=v=>h-18-(v/my)*(h-34);
+  const alan=(pts,r,g,b)=>{
+    x.beginPath();x.moveTo(X(pts[0][0]),Y(0));pts.forEach(t=>x.lineTo(X(t[0]),Y(t[2])));x.lineTo(X(pts[pts.length-1][0]),Y(0));x.closePath();
+    const gr=x.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba('+r+','+g+','+b+',.45)');gr.addColorStop(1,'rgba('+r+','+g+','+b+',.03)');x.fillStyle=gr;x.fill();
+    x.beginPath();pts.forEach((t,i)=>i?x.lineTo(X(t[0]),Y(t[2])):x.moveTo(X(t[0]),Y(t[2])));x.strokeStyle='rgb('+r+','+g+','+b+')';x.lineWidth=2;x.stroke()};
+  alan([...B].reverse(),46,229,157);alan(A,255,77,109);
+  x.fillStyle='rgba(255,255,255,.5)';x.font='11px sans-serif';
+  x.textAlign='left';x.fillText(fp(mn),2,h-4);x.fillText(emF(my),2,11);
+  const m=(B[0][0]+A[0][0])/2;x.textAlign='center';x.fillText(fp(m),Math.min(Math.max(X(m),24),w-24),h-4);
+  x.textAlign='right';x.fillText(fp(mx),w-2,h-4);
+}
+function emYan(i,t,m,k){
+  const e=document.createElement('div');e.className='emS '+k;if(!t)return e;
+  const bar=document.createElement('i');bar.style.width=(t[1]/m*100)+'%';
+  const a=document.createElement('span'),s=document.createElement('span'),p=document.createElement('b');
+  a.className='k';a.textContent=i;s.textContent=emF(t[1]);p.textContent=fp(t[0]);
+  e.append(bar,...(k==='b'?[a,s,p]:[p,s,a]));return e;
+}
+function emTablo(d){
+  const n=emHepsi?50:10,B=d.bid.slice(0,n),A=d.ask.slice(0,n),T=$('emT');if(!T)return;
+  const m=Math.max(...B.map(t=>t[1]),...A.map(t=>t[1]),1);
+  for(let i=0;i<Math.max(B.length,A.length);i++){const r=document.createElement('div');r.className='emR';r.append(emYan(i+1,B[i],m,'b'),emYan(i+1,A[i],m,'a'));T.append(r)}
+}
+setInterval(()=>{if(DS&&!document.hidden)emirYukle()},4000);
 /* ---------------- bot */
 const usd=x=>x==null||isNaN(x)?'—':(x<0?'-':'+')+Math.abs(x).toFixed(2).replace('.',',')+' $';
 const usd0=x=>x==null||isNaN(x)?'—':(+x).toFixed(2).replace('.',',')+' $';
