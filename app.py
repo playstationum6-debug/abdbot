@@ -11965,6 +11965,8 @@ app = FastAPI(lifespan=lifespan)
 from fastapi.middleware.gzip import GZipMiddleware
 app.add_middleware(GZipMiddleware, minimum_size=800)   # veri tasarrufu: cevaplar ~%75 küçülür (Render bandwidth)
 TOKEN = hashlib.sha256(f"{SITE_USER}:{SITE_PASSWORD}:abdbot".encode()).hexdigest() if SITE_PASSWORD else ""
+import webull
+webull.kur(app)
 
 
 def authorized(request: Request) -> bool:
