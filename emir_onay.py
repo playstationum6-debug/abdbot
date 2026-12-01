@@ -18,9 +18,9 @@ def ticker_id_bul(sembol):
             return item.get("tickerId")
     return None
 
-def kirilim_emir_onayi(sembol, izleme_saniyesi=3):
+def kirilim_emir_onayi(sembol, izleme_saniyesi=1):
     """
-    Kırılım tespit edilen hissenin emir defterini izler.
+    Kırılım tespit edilen hissenin emir defterini analiz eder.
     Dönüş: (onaylandi_mi: bool, skor: int, detay: dict)
     """
     tid = ticker_id_bul(sembol)
@@ -28,7 +28,8 @@ def kirilim_emir_onayi(sembol, izleme_saniyesi=3):
         return False, 0, {"hata": "Hisse ID bulunamadi"}
 
     ornekler = []
-    for _ in range(izleme_saniyesi):
+    adim = max(1, int(izleme_saniyesi))
+    for i in range(adim):
         try:
             r = requests.get(BS + "/bgw/quote/orderBook", params={"ids": tid}, headers=HD, timeout=4).json()
             veri = next(iter(r), {}) if isinstance(r, list) else r
@@ -43,33 +44,40 @@ def kirilim_emir_onayi(sembol, izleme_saniyesi=3):
                 })
         except Exception:
             pass
-        time.sleep(1)
+        if i < adim - 1:
+            time.sleep(1)
 
-    if len(ornekler) < 2:
+    if not ornekler:
         return False, 0, {"hata": "Yetersiz emir defteri verisi"}
 
-    ilk, son = ornekler[0], ornekler[-1]
+    ilk = next(iter(ornekler))
+    son = ornekler[-1]
     skor = 0
     nedenler = []
 
     # 1. Kriter: Alıcı / Satıcı Oranı (Alış baskısı güçlü mü?)
     oran = son["bv"] / max(son["av"], 1)
     if oran >= 1.5:
-        skor += 40
+        skor += 45
         nedenler.append(f"Guclu alis baskisi ({oran:.1f}x)")
     elif oran >= 1.0:
-        skor += 20
+        skor += 25
         nedenler.append(f"Dengeli alis ({oran:.1f}x)")
 
-    # 2. Kriter: Satış Duvarı Erimesi veya Alış Fiyatı Yükselişi
-    if son["ap"] > ilk["ap"] or (son["ap"] == ilk["ap"] and son["av"] < ilk["av"]):
-        skor += 35
-        nedenler.append("Satis kademesi eriyor / yukari itiliyor")
+    # 2. Kriter: Çoklu ölçümde satış duvarı erimesi veya anlık hacim büyüklüğü
+    if len(ornekler) >= 2:
+        if son["ap"] > ilk["ap"] or (son["ap"] == ilk["ap"] and son["av"] < ilk["av"]):
+            skor += 30
+            nedenler.append("Satis kademesi eriyor / yukari itiliyor")
+    else:
+        if son["bv"] >= 500:
+            skor += 25
+            nedenler.append(f"Yuksek alis lotu ({son['bv']} lot)")
 
     # 3. Kriter: Spread (Makas) Kontrolü (%0.8 altı sağlıklı kırılım)
     spread_yuzde = ((son["ap"] - son["bp"]) / max(son["bp"], 0.01)) * 100
     if spread_yuzde <= 0.8:
-        skor += 25
+        skor += 30
         nedenler.append(f"Dar spread (%{spread_yuzde:.2f})")
 
     onay = skor >= 60
