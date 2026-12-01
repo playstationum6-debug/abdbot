@@ -20,6 +20,11 @@ import time
 from datetime import datetime
 
 import formasyon
+try:
+    from emir_onay import kirilim_emir_onayi
+except Exception:
+    kirilim_emir_onayi = None
+
 
 SETUP_AD = {
     "orb": "Açılış aralığı kırılımı",
