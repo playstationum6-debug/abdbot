@@ -1488,7 +1488,22 @@ class Engine:
         tgt = self._tgt_over.pop((sym, T, setup, d), None) or \
             entry + d * (R_SICRAMA if setup in ("sicrama", "kirilim") else R_RUNNER if runner else R_SETUP.get(setup, R_MULT)) * risk
         feats = self._features(sym, x, d)
-        conf0 = conf
+      
+              conf0 = conf
+        if kirilim_emir_onayi and not getattr(self, "bt_mode", False) and d > 0:
+            try:
+                onay, eb_skor, eb_detay = kirilim_emir_onayi(sym, izleme_saniyesi=1)
+                if "hata" not in eb_detay:
+                    if onay:
+                        conf += 10
+                        why = list(why) + [f"Emir defteri onaylı ({eb_skor}/100): Alış {eb_detay['alis']} · Satış {eb_detay['satis']}"]
+                    elif eb_skor < 35:
+                        conf -= 15
+                        why = list(why) + [f"Emir defteri zayıf ({eb_skor}/100): Alış {eb_detay['alis']} · Satış {eb_detay['satis']} (dikkat)"]
+                    conf = int(max(0, min(100, conf)))
+            except Exception:
+                pass
+
         if self.learner:
             try:
                 conf, notes = self.learner.adjust(setup, ses, conf, feats)
