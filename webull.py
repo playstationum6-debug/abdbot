@@ -1,0 +1,190 @@
+import os, time, threading, requests
+from collections import deque
+
+TK = os.environ.get("WEBULL_TOKEN", "")
+DID = os.environ.get("WEBULL_DID", "")
+BS = "https://quotes-gw.webullfintech.com/api"
+HD = {"User-Agent": "Mozilla/5.0", "access_token": TK, "did": DID, "hl": "en", "os": "web", "app": "global", "appid": "wb_web_app", "ver": "3.39.18"}
+DB = {"NVDA": 913257561, "TSLA": 913255598, "MU": 913256046, "AMC": 913254559, "JEM": 951007033}
+GECMIS = {}
+KILIT = threading.Lock()
+
+
+def get_tid(sym):
+    if sym in DB:
+        return DB[sym]
+    try:
+        r = requests.get(BS + "/search/pc/tickers", params={"keyword": sym, "pageIndex": 1, "pageSize": 5}, headers=HD, timeout=5).json()
+        for x in r.get("data", []):
+            if x.get("symbol") == sym:
+                DB[sym] = x.get("tickerId")
+                return DB[sym]
+    except Exception:
+        pass
+    return None
+
+
+def _seviyeler(liste):
+    out = {}
+    if not isinstance(liste, list):
+        return out
+    for x in liste:
+        if isinstance(x, dict):
+            p = x.get("price", x.get("p"))
+            v = x.get("volume", x.get("size", x.get("v")))
+        elif isinstance(x, (list, tuple)) and len(x) >= 2:
+            p, v = x[0], x[1]
+        else:
+            continue
+        try:
+            p = round(float(p), 4)
+            v = float(v)
+        except Exception:
+            continue
+        if v > 0:
+            out[p] = out.get(p, 0) + v
+    return out
+
+
+def _cek(sym):
+    if not TK:
+        return None, "WEBULL_TOKEN tanımlı değil"
+    tid = get_tid(sym)
+    if not tid:
+        return None, "Sembol bulunamadı"
+    try:
+        ob = requests.get(BS + "/bgw/quote/orderBook", params={"ids": tid}, headers=HD, timeout=5).json()
+        io = ob[0] if isinstance(ob, list) and ob else ob
+        if not isinstance(io, dict):
+            return None, "Veri gelmedi"
+        b = _seviyeler(io.get("bidList"))
+        a = _seviyeler(io.get("askList"))
+        if not b or not a:
+            return None, "Emir defteri boş (token süresi dolmuş olabilir)"
+        return (b, a), None
+    except Exception:
+        return None, "Webull bağlantı hatası"
+
+
+def _erime(sym, t, b, a, eb, ea):
+    eski = None
+    with KILIT:
+        for kayit in reversed(GECMIS.get(sym, [])):
+            if t - kayit[0] >= 10:
+                eski = kayit
+                break
+    if not eski:
+        return []
+    ts, ob, oa = eski
+    sn = int(t - ts)
+    out = []
+    for taraf, eskiM, yeniM in (("satıcı", oa, a), ("alıcı", ob, b)):
+        ort = sum(eskiM.values()) / max(len(eskiM), 1)
+        yakin = sorted(eskiM, reverse=(taraf == "alıcı"))[:15]
+        for p in yakin:
+            v = eskiM[p]
+            if v < ort * 2.5:
+                continue
+            yeni = yeniM.get(p, 0)
+            yenildi = (ea > p) if taraf == "satıcı" else (eb < p)
+            if yeni > v * 0.4 and not yenildi:
+                continue
+            durum = "yenildi" if yenildi else ("çekildi" if yeni == 0 else "eriyor")
+            out.append({"taraf": taraf, "fiyat": p, "eski": v, "yeni": yeni, "durum": durum, "sn": sn})
+    return out[:4]
+
+
+def _kum(liste):
+    c, out = 0, []
+    for p, v in liste:
+        c += v
+        out.append([p, v, c])
+    return out
+
+
+def emir_defteri(sym):
+    sym = (sym or "NVDA").upper()[:8]
+    veri, hata = _cek(sym)
+    if hata:
+        return {"hata": hata, "sembol": sym}
+    b, a = veri
+    t = time.time()
+    bids = sorted(b.items(), reverse=True)[:50]
+    asks = sorted(a.items())[:50]
+    eb, ea = bids[0][0], asks[0][0]
+    erime = _erime(sym, t, b, a, eb, ea)
+    with KILIT:
+        GECMIS.setdefault(sym, deque(maxlen=60)).append((t, b, a))
+    alici = sum(v for _, v in bids[:10])
+    satici = sum(v for _, v in asks[:10])
+    oran = round(alici / (alici + satici) * 100)
+    sat_er = [e for e in erime if e["taraf"] == "satıcı"]
+    al_er = [e for e in erime if e["taraf"] == "alıcı"]
+    if sat_er and oran >= 50 and not al_er:
+        nt = "Alıcı baskısı arttı, direnç eriyor, kırılım ihtimali yüksek"
+    elif al_er:
+        nt = "Alıcı duvarı eriyor, dikkat"
+    elif oran >= 65:
+        nt = "Alıcı baskın"
+    elif oran <= 35:
+        nt = "Satıcı baskın, kırılım zayıf"
+    else:
+        nt = "Dengeli, net baskı yok"
+    return {
+        "sembol": sym, "bid": _kum(bids), "ask": _kum(asks),
+        "alici": alici, "satici": satici, "oran": oran,
+        "erime": erime, "not": nt, "onay": oran >= 55 and not al_er,
+        "fark": round(ea - eb, 4), "zaman": int(t),
+    }
+
+
+def onay(sym):
+    # Bota bağlamak için: veri yoksa onay None döner, yani botu engellememeli
+    d = emir_defteri(sym)
+    if d.get("hata"):
+        return {"onay": None, "oran": None, "not": d["hata"]}
+    return {"onay": d["onay"], "oran": d["oran"], "not": d["not"]}
+
+
+def _html():
+    yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emirdefteri.html")
+    with open(yol, encoding="utf-8") as f:
+        return f.read()
+
+
+def kur(app):
+    anahtar = os.environ.get("EMIR_KEY", "")
+
+    def yetkili(k):
+        return (not anahtar) or k == anahtar
+
+    if hasattr(app, "add_url_rule"):
+        from flask import request, jsonify, Response
+
+        def emir_api():
+            if not yetkili(request.args.get("k", "")):
+                return jsonify({"hata": "yetkisiz"}), 403
+            return jsonify(emir_defteri(request.args.get("symbol", "NVDA")))
+
+        def emir_sayfa():
+            if not yetkili(request.args.get("k", "")):
+                return "yetkisiz", 403
+            return Response(_html(), mimetype="text/html")
+
+        app.add_url_rule("/api/emirdefteri", "emir_api", emir_api)
+        app.add_url_rule("/emirdefteri", "emir_sayfa", emir_sayfa)
+    elif hasattr(app, "add_api_route"):
+        from fastapi.responses import JSONResponse, HTMLResponse
+
+        def emir_api(symbol: str = "NVDA", k: str = ""):
+            if not yetkili(k):
+                return JSONResponse({"hata": "yetkisiz"}, status_code=403)
+            return emir_defteri(symbol)
+
+        def emir_sayfa(k: str = ""):
+            if not yetkili(k):
+                return HTMLResponse("yetkisiz", status_code=403)
+            return HTMLResponse(_html())
+
+        app.add_api_route("/api/emirdefteri", emir_api, methods=["GET"])
+        app.add_api_route("/emirdefteri", emir_sayfa, methods=["GET"], response_class=HTMLResponse)

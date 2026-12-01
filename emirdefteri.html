@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emir defteri</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;background:#0b0f14;color:#e6edf3;font:14px -apple-system,system-ui,sans-serif;padding:12px;max-width:560px}
+.ust{display:flex;gap:8px;margin-bottom:12px}
+input{flex:1;background:#151b23;border:1px solid #263040;color:#e6edf3;border-radius:8px;padding:9px 10px;font-size:15px;text-transform:uppercase}
+button{background:#151b23;border:1px solid #263040;color:#e6edf3;border-radius:8px;padding:9px 14px;font-size:14px}
+h1{font-size:17px;font-weight:600;margin:4px 0 10px}
+.et{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-bottom:12px}
+#bA{background:#26c281;transition:width .4s}#bS{background:#f0475a;transition:width .4s}
+.kutu{border-radius:8px;padding:9px 11px;font-size:13px;margin-bottom:8px;background:#151b23}
+.kutu.y{background:rgba(38,194,129,.15);color:#5ee0a8}
+.kutu.u{background:rgba(240,71,90,.15);color:#ff8794}
+.er{background:rgba(240,180,41,.14);color:#f3c969;border-radius:8px;padding:8px 11px;font-size:12px;margin-bottom:6px}
+canvas{width:100%;height:190px;display:block;margin:10px 0 6px}
+.bs{display:grid;grid-template-columns:1fr 1fr;font-size:12px;color:#8b98a5;padding:4px 6px;border-top:1px solid #263040}
+.bs span:last-child{text-align:right}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:2px 0}
+.y{position:relative;display:flex;align-items:center;justify-content:space-between;height:30px;padding:0 6px;overflow:hidden;font-variant-numeric:tabular-nums}
+.y i{position:absolute;top:0;bottom:0;opacity:.28}
+.y.b i{right:0;background:#26c281}.y.a i{left:0;background:#f0475a}
+.y span,.y b{position:relative;z-index:1}
+.y.b b{color:#26c281}.y.a b{color:#f0475a}
+.n{color:#6b7885}
+#hepsi{width:100%;margin-top:10px}
+</style></head><body>
+<div class="ust"><input id="s" placeholder="NVDA"><button id="g">Aç</button></div>
+<h1 id="baslik">Emir defteri</h1>
+<div class="et"><span id="lA" style="color:#5ee0a8">Alıcı</span><span id="lS" style="color:#ff8794">Satıcı</span></div>
+<div class="bar"><div id="bA" style="width:50%"></div><div id="bS" style="width:50%"></div></div>
+<div id="not" class="kutu">Yükleniyor</div>
+<div id="erime"></div>
+<canvas id="c"></canvas>
+<div class="bs"><span>Boyut · Alış</span><span>Satış · Boyut</span></div>
+<div id="t"></div>
+<button id="hepsi">50 seviyeyi göster</button>
+<script>
+const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);
+let sym=(q.get('symbol')||'NVDA').toUpperCase(),K=q.get('k')||'',hepsi=false,son=null;
+const f=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(2)+'K':String(Math.round(n));
+$('s').value=sym;
+async function yukle(){
+ try{
+  const r=await fetch('/api/emirdefteri?symbol='+encodeURIComponent(sym)+'&k='+encodeURIComponent(K));
+  son=await r.json();ciz();
+ }catch(e){$('not').textContent='Bağlantı yok';$('not').className='kutu u'}
+}
+function ciz(){
+ const d=son;if(!d)return;
+ if(d.hata){$('not').textContent=d.hata;$('not').className='kutu u';return}
+ $('baslik').textContent=d.sembol+' · Seviye 2';
+ $('bA').style.width=d.oran+'%';$('bS').style.width=(100-d.oran)+'%';
+ $('lA').textContent='Alıcı %'+d.oran;$('lS').textContent='Satıcı %'+(100-d.oran);
+ $('not').textContent=d.not;$('not').className='kutu '+(d.onay?'y':'');
+ const E=$('erime');E.textContent='';
+ d.erime.forEach(e=>{
+  const x=document.createElement('div');x.className='er';
+  x.textContent='Erime: '+e.taraf+' duvarı '+e.fiyat.toFixed(2)+', '+f(e.eski)+' → '+f(e.yeni)+' ('+e.sn+' sn), '+e.durum;
+  E.append(x);
+ });
+ grafik(d);tablo(d);
+}
+function grafik(d){
+ const c=$('c'),dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+ c.width=w*dpr;c.height=h*dpr;
+ const x=c.getContext('2d');x.scale(dpr,dpr);x.clearRect(0,0,w,h);
+ const B=d.bid,A=d.ask,mn=B[B.length-1][0],mx=A[A.length-1][0],my=Math.max(B[B.length-1][2],A[A.length-1][2]);
+ const X=p=>(p-mn)/(mx-mn||1)*w,Y=v=>h-18-(v/my)*(h-34);
+ const alan=(pts,r,g,b)=>{
+  x.beginPath();x.moveTo(X(pts[0][0]),Y(0));
+  pts.forEach(t=>x.lineTo(X(t[0]),Y(t[2])));
+  x.lineTo(X(pts[pts.length-1][0]),Y(0));x.closePath();
+  const gr=x.createLinearGradient(0,0,0,h);
+  gr.addColorStop(0,'rgba('+r+','+g+','+b+',.45)');gr.addColorStop(1,'rgba('+r+','+g+','+b+',.03)');
+  x.fillStyle=gr;x.fill();
+  x.beginPath();pts.forEach((t,i)=>i?x.lineTo(X(t[0]),Y(t[2])):x.moveTo(X(t[0]),Y(t[2])));
+  x.strokeStyle='rgb('+r+','+g+','+b+')';x.lineWidth=2;x.stroke();
+ };
+ alan([...B].reverse(),38,194,129);alan(A,240,71,90);
+ x.fillStyle='#8b98a5';x.font='11px sans-serif';
+ x.textAlign='left';x.fillText(mn.toFixed(2),2,h-4);x.fillText(f(my),2,11);
+ x.textAlign='center';x.fillText(((B[0][0]+A[0][0])/2).toFixed(2),X((B[0][0]+A[0][0])/2),h-4);
+ x.textAlign='right';x.fillText(mx.toFixed(2),w-2,h-4);
+}
+function yan(i,t,m,k){
+ const e=document.createElement('div');e.className='y '+k;
+ if(!t)return e;
+ const bar=document.createElement('i');bar.style.width=(t[1]/m*100)+'%';
+ const a=document.createElement('span'),s=document.createElement('span'),p=document.createElement('b');
+ a.className='n';a.textContent=i;s.textContent=f(t[1]);p.textContent=t[0].toFixed(2);
+ e.append(bar,...(k==='b'?[a,s,p]:[p,s,a]));
+ return e;
+}
+function tablo(d){
+ const n=hepsi?50:12,B=d.bid.slice(0,n),A=d.ask.slice(0,n);
+ const m=Math.max(...B.map(t=>t[1]),...A.map(t=>t[1]),1),T=$('t');T.textContent='';
+ for(let i=0;i<Math.max(B.length,A.length);i++){
+  const r=document.createElement('div');r.className='r';
+  r.append(yan(i+1,B[i],m,'b'),yan(i+1,A[i],m,'a'));T.append(r);
+ }
+ $('hepsi').textContent=hepsi?'Daha az göster':'50 seviyeyi göster';
+}
+$('g').onclick=()=>{sym=$('s').value.trim().toUpperCase()||sym;yukle()};
+$('hepsi').onclick=()=>{hepsi=!hepsi;ciz()};
+yukle();
+setInterval(()=>{if(!document.hidden)yukle()},3000);
+</script></body></html>
