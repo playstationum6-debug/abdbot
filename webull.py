@@ -197,37 +197,45 @@ def _html():
         return f.read()
 
 
-def kur(app):
+def kur(app, admin=None):
     anahtar = os.environ.get("EMIR_KEY", "")
 
-    def yetkili(k):
+    def izinli(request, k):
+        if admin:
+            try:
+                if admin(request):
+                    return True
+            except Exception:
+                pass
+            return bool(anahtar) and k == anahtar
         return (not anahtar) or k == anahtar
 
     if hasattr(app, "add_url_rule"):
         from flask import request, jsonify, Response
 
         def emir_api():
-            if not yetkili(request.args.get("k", "")):
+            if not izinli(request, request.args.get("k", "")):
                 return jsonify({"hata": "yetkisiz"}), 403
             return jsonify(emir_defteri(request.args.get("symbol", "NVDA")))
 
         def emir_sayfa():
-            if not yetkili(request.args.get("k", "")):
+            if not izinli(request, request.args.get("k", "")):
                 return "yetkisiz", 403
             return Response(_html(), mimetype="text/html")
 
         app.add_url_rule("/api/emirdefteri", "emir_api", emir_api)
         app.add_url_rule("/emirdefteri", "emir_sayfa", emir_sayfa)
     elif hasattr(app, "add_api_route"):
+        from fastapi import Request
         from fastapi.responses import JSONResponse, HTMLResponse
 
-        def emir_api(symbol: str = "NVDA", k: str = ""):
-            if not yetkili(k):
+        def emir_api(request: Request, symbol: str = "NVDA", k: str = ""):
+            if not izinli(request, k):
                 return JSONResponse({"hata": "yetkisiz"}, status_code=403)
             return emir_defteri(symbol)
 
-        def emir_sayfa(k: str = ""):
-            if not yetkili(k):
+        def emir_sayfa(request: Request, k: str = ""):
+            if not izinli(request, k):
                 return HTMLResponse("yetkisiz", status_code=403)
             return HTMLResponse(_html())
 

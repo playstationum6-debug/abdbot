@@ -1853,6 +1853,8 @@ class Telegram:
 
     def send(self, html, chart=None, key=None, reply=None, sym=None, chat=None, quiet=False, haber=None,
              durum=None, konu=None, thread=None, mk=None):
+        if konu == "bot" and not chat and TG_SADECE_PLAN and TG_ADMIN:
+            chat, key, reply = TG_ADMIN, None, None      # işlem mesajları kanala değil sadece sana özel sohbete gider
         if TG_SADECE_PLAN and not chat and konu != "plan":
             return                       # kanal sadece kırılım planlarını (ve takiplerini) alır; komut cevapları (chat) gider
         if not chat and konu == "plan":   # uygulamanın Bildirimler sekmesi: kanala giden her mesajın kısa hali
@@ -11965,8 +11967,6 @@ app = FastAPI(lifespan=lifespan)
 from fastapi.middleware.gzip import GZipMiddleware
 app.add_middleware(GZipMiddleware, minimum_size=800)   # veri tasarrufu: cevaplar ~%75 küçülür (Render bandwidth)
 TOKEN = hashlib.sha256(f"{SITE_USER}:{SITE_PASSWORD}:abdbot".encode()).hexdigest() if SITE_PASSWORD else ""
-import webull
-webull.kur(app)
 
 
 def authorized(request: Request) -> bool:
@@ -13014,6 +13014,34 @@ async def api_ozet(request: Request):
     if not authorized(request):
         return _yasak()
     return JSONResponse(gunluk_ozet(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/botdurum")
+async def api_botdurum(request: Request):
+    if not is_admin(request):
+        return JSONResponse({"yetki": 0}, headers={"Cache-Control": "no-store"})
+    try:
+        d = bot.summary()
+    except Exception:
+        return JSONResponse({"yetki": 1, "hata": "Bot özeti alınamadı"}, headers={"Cache-Control": "no-store"})
+
+    def poz(p):
+        o = {k: p.get(k) for k in ("id", "sym", "dir", "setup", "ses", "st", "qty", "notional", "entry", "plan", "stop",
+                                   "target", "last", "upnl", "ur", "pnl", "pct", "r", "exit", "xt", "opened", "conf")}
+        o["ad"] = sinyal.SETUP_AD.get(p.get("setup"), p.get("setup"))
+        return o
+    return JSONResponse({"yetki": 1, "aktif": d.get("active"), "durum": d.get("status"), "kasa": d.get("capital"),
+                         "bugun": d.get("today"), "toplam": d.get("total"), "limit": d.get("limit_hit"),
+                         "acik": [poz(p) for p in d.get("open") or []],
+                         "son": [poz(p) for p in (d.get("recent") or [])[:12]], "karar": d.get("dec")},
+                        headers={"Cache-Control": "no-store"})
+
+
+try:
+    import webull                       # emir defteri ekranı (/emirdefteri) ve analiz API'si; sadece yönetici
+    webull.kur(app, admin=is_admin)
+except Exception:
+    pass
 
 
 @app.post("/push/abone")

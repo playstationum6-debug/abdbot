@@ -313,6 +313,12 @@ h1,h3,.big,.hero .n,.dh .s,.dh .p,.kal,.kv b,.gs .tp b,.cc .p,.hg b,.m3 b,.g4 b,
   <div id="kA"><div class="isk" style="height:150px"></div><div class="isk"></div></div>
 </section>
 
+<section class="scr gizli" id="s-bot">
+  <div class="lt"><h1>Bot</h1></div>
+  <div class="sub">Alpaca paper hesabı · sanal para</div>
+  <div id="botA"><div class="isk" style="height:150px"></div></div>
+</section>
+
 <section class="scr gizli" id="s-oyun">
   <div class="lt"><h1>Daha</h1></div>
   <div class="sub">Isı haritası ve oyunlar</div>
@@ -342,6 +348,7 @@ h1,h3,.big,.hero .n,.dh .s,.dh .p,.kal,.kv b,.gs .tp b,.cc .p,.hg b,.m3 b,.g4 b,
   <button data-t="ana" class="on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Kırılımlar</button>
   <button data-t="canli"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/></svg>Canlı</button>
   <button data-t="bil"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5-6.7V3.5a2 2 0 0 0-4 0v.8A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>Bildirim<span class="rozet" id="bR"></span></button>
+  <button data-t="bot" id="botTab" style="display:none"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a1 1 0 0 1 1 1v1.1A6 6 0 0 1 18 10v1h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h1v-1a6 6 0 0 1 5-5.9V3a1 1 0 0 1 1-1zm-3 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>Bot</button>
   <button data-t="karne"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="12" width="4" height="9" rx="1.2"/><rect x="10" y="7" width="4" height="14" rx="1.2"/><rect x="17" y="3" width="4" height="18" rx="1.2"/></svg>Karne</button>
   <button data-t="oyun"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>Daha</button>
   <button data-t="ara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Ara</button>
@@ -378,8 +385,8 @@ function indAyarla(){const b=$('tab').querySelector('button.on');if(!b)return;$(
 function sekmeAc(t){if(t===sekme){$('s-'+t).scrollTo({top:0,behavior:'smooth'});return}titre();sekme=t;
   for(const b of $('tab').querySelectorAll('button'))b.classList.toggle('on',b.dataset.t===t);indAyarla();
   for(const s of document.querySelectorAll('.scr'))s.classList.toggle('gizli',s.id!=='s-'+t);
-  $('mini').textContent={ana:'Kırılımlar',canli:'Canlı',bil:'Bildirimler',karne:'Karne',oyun:'Daha',ara:'Ara'}[t];if(t==='oyun'){oyunHub();haritaCiz()}$('mini').classList.remove('on');
-  if(t==='canli')canliYukle();if(t==='bil'){bilYukle();okundu()}if(t==='karne')karneYukle();if(t==='ara')setTimeout(()=>$('araI').focus(),350)}
+  $('mini').textContent={ana:'Kırılımlar',canli:'Canlı',bil:'Bildirimler',karne:'Karne',bot:'Bot',oyun:'Daha',ara:'Ara'}[t];if(t==='oyun'){oyunHub();haritaCiz()}$('mini').classList.remove('on');
+  if(t==='canli')canliYukle();if(t==='bil'){bilYukle();okundu()}if(t==='karne')karneYukle();if(t==='bot')botYukle();if(t==='ara')setTimeout(()=>$('araI').focus(),350)}
 $('tab').onclick=e=>{const b=e.target.closest('button');if(b)sekmeAc(b.dataset.t)};
 for(const s of document.querySelectorAll('.scr'))s.addEventListener('scroll',()=>{$('mini').classList.toggle('on',s.scrollTop>44);},{passive:true});
 /* ---------------- ana ekran */
@@ -643,6 +650,27 @@ async function karneYukle(){try{const d=await gJ('/api/kk');KK=d;KK._t=Date.now(
   ${(d.ders||[]).length?`<h3>Haftanın dersleri</h3>${d.ders.map((x,i)=>`<div class="gl cd" style="animation-delay:${i*60}ms"><div style="font-weight:800;margin-bottom:6px">${x.iyi?'✅':'❌'} ${esc(x.sym)} <span class="mu" style="font-weight:500">${esc(x.sonuc)}</span></div><div class="mu" style="font-size:14px;line-height:1.5">${x.neden.map(esc).join('<br>')}</div><div style="margin-top:8px;font-size:14px">💡 ${esc(x.ders)}</div></div>`).join('')}`:''}
   ${(d.saglik||[]).length?`<h3>Bot sağlığı</h3><div class="gl cd">${d.saglik.map(s=>`<div class="r" style="font-size:13px">${esc(s)}</div>`).join('')}</div>`:''}`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>{$('kRing').style.strokeDashoffset=C*(1-w/100);sayac($('kW'),w,1600);sayac($('kK'),K.kazanan||0,1200);sayac($('kY'),K.kaybeden||0,1200);if(K.ort_tepe!=null)sayac($('kZ'),K.ort_tepe,1400,fy);for(const i of $('kA').querySelectorAll('[data-w]'))i.style.width=i.dataset.w+'%';if(w>=60)konfeti(24)}))}catch(e){}}
+/* ---------------- bot */
+const usd=x=>x==null||isNaN(x)?'—':(x<0?'-':'+')+Math.abs(x).toFixed(2).replace('.',',')+' $';
+const usd0=x=>x==null||isNaN(x)?'—':(+x).toFixed(2).replace('.',',')+' $';
+async function botGetir(){try{const r=await fetch('/api/botdurum',{credentials:'same-origin'});return await r.json()}catch(e){return null}}
+async function botGoster(){const d=await botGetir();if(d&&d.yetki){$('botTab').style.display='';indAyarla()}}
+function botSat(p,acik){
+  const up=acik?p.upnl:p.pnl,pc=p.pct,renk=up>0?'up':up<0?'dn':'';
+  const alt=acik?`${p.dir>0?'Alış':'Satış'} · ${esc(p.ad||p.setup)} · giriş ${fp(p.entry||p.plan)}${p.last?' · şimdi '+fp(p.last):''}`:`${esc(p.ad||p.setup)} · ${p.xt?new Date(p.xt*1000).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):''} · ${esc(p.st)}`;
+  const alt2=acik?`<small>Stop ${fp(p.stop)} · Hedef ${fp(p.target)} · ${p.st==='emir'?'emir bekliyor':Math.abs(p.qty)+' adet'}</small>`:'';
+  return `<div class="row" onclick="detayAc('${esc(p.sym)}')" style="padding:9px 8px"><div class="lg ${up>0?'g':up<0?'r':'n'}" style="width:40px;height:40px">${esc(p.sym.slice(0,5))}</div><div class="n"><b>${esc(p.sym)}</b><small>${alt}</small>${alt2}</div><div class="pr"><b class="${renk}" style="font-size:15px">${usd(up)}</b>${pc!=null?`<small class="${renk}">${pc>0?'+':''}${String(pc).replace('.',',')}%</small>`:''}${acik?`<small><a onclick="event.stopPropagation();window.open('/emirdefteri?symbol=${esc(p.sym)}')" style="color:var(--li)">emir defteri</a></small>`:''}</div></div>`}
+async function botYukle(){
+  const d=await botGetir();
+  if(!d||!d.yetki){$('botA').innerHTML='<div class="bos"><div class="e">🔒</div><br>Bot sayfası sadece yönetici içindir.</div>';return}
+  if(d.hata){$('botA').innerHTML=`<div class="bos">${esc(d.hata)}</div>`;return}
+  const k=d.kasa||{},b=d.bugun||{},t=d.toplam||{},K=d.karar||{};
+  $('botA').innerHTML=`<div class="gl cd"><h4>DURUM</h4><div style="font-size:15px;font-weight:700">${d.aktif?'🟢 Bot çalışıyor':'⚪ Bot kapalı'}</div><div class="mu" style="font-size:13px;margin-top:4px">${esc(d.durum||'')}</div>${d.limit?'<div class="am" style="margin-top:8px;font-size:13px">Günlük zarar limiti doldu, bugün yeni işlem yok</div>':''}</div>
+  <div class="kv"><div class="gl"><small>KASA</small><b class="num">${usd0(k.total)}</b></div><div class="gl"><small>BOŞTA</small><b class="num">${usd0(k.free)}</b></div><div class="gl"><small>BUGÜN</small><b class="num ${b.pnl>0?'up':b.pnl<0?'dn':''}">${usd(b.pnl)}</b></div><div class="gl"><small>TOPLAM · ${t.n||0} işlem</small><b class="num ${t.pnl>0?'up':t.pnl<0?'dn':''}">${usd(t.pnl)}</b></div></div>
+  <h3>Açık pozisyonlar</h3><div class="gl cd" style="padding:6px 8px">${(d.acik||[]).length?d.acik.map(p=>botSat(p,true)).join(''):'<div class="mu" style="padding:12px 8px;font-size:14px">Açık pozisyon yok. Bot sinyal bekliyor.</div>'}</div>
+  <h3>Son işlemler</h3><div class="gl cd" style="padding:6px 8px">${(d.son||[]).length?d.son.map(p=>botSat(p,false)).join(''):'<div class="mu" style="padding:12px 8px;font-size:14px">Henüz kapanan işlem yok.</div>'}</div>
+  <h3>Bugünkü kararlar</h3><div class="gl cd"><div style="font-size:14px">Alınan <b>${K.al||0}</b> · atlanan <b>${K.atla||0}</b></div>${(K.reasons||[]).map(x=>`<div class="mu" style="font-size:13px;margin-top:6px">${x.n}× ${esc(x.ornek)}</div>`).join('')}</div>`}
+botGoster();setInterval(()=>{if(sekme==='bot')botYukle()},10000);
 /* ---------------- hikâye kartı (1080x1920) */
 async function hikayeKart(){const B=(KK&&KK.bugun)||{},L=(B.liste||[]).filter(r=>r.tepe_pct!=null&&!['kırılmadı','bekliyor','onaysız','sahte'].includes(r.st)).sort((a,b)=>b.tepe_pct-a.tepe_pct);if(!L.length){toast('Bugün kart için kırılım yok');return}
   titre(15,'medium');toast('Kart hazırlanıyor…');const en=L[0];let bars=[];try{bars=(await gJ('/api/hisse?sym='+en.sym+'&bars=1')).bars||[]}catch(e){}
