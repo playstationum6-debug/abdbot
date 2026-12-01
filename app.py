@@ -121,7 +121,7 @@ BOT_CFG = {
     "tg_min_guven": 70,                                       # Telegram'a gidecek sinyallerde en düşük güven
     "yer_ac": 1,                                              # para doluyken çok güçlü sinyale yer aç
     "yer_min_guven": 85,
-    "uzatilmis_islem": 0,                                     # 0: öncesi/sonrası seansta işlem yok, sinyaller sadece gölgede ölçülür
+    "uzatilmis_islem": int(os.getenv("BOT_UZATILMIS", "1")),  # 1: öncesi/sonrası seansta da işlem (yarım lot, limit emir); 0: sadece gölgede ölçülür
     "kurgu_lot": 1,                                           # öğrenme notuna göre lot: iyi ×1, seçici ×0,5, zayıf girmez
     "atr_iz": 1,                                              # +1R ya da K1 sonrası ATR tabanlı izleyen stop
     "atr_k": 3.0,                                             # izleyen stop mesafesi: 1 dk ATR × bu katsayı
