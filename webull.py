@@ -26,6 +26,8 @@ def get_tid(sym):
 
 def _seviyeler(liste):
     out = {}
+    if isinstance(liste, dict):          # bu uç nokta en iyi alış/satışı tek kayıt (dict) olarak veriyor
+        liste = [liste]
     if not isinstance(liste, list):
         return out
     for x in liste:
@@ -94,6 +96,23 @@ def tani(sym):
             pass
     except Exception as e:
         out["sonuc"] = "Bağlantı hatası: " + str(e)[:160]
+    denemeler = [
+        (BS + "/bgw/quote/orderBook", {"ids": tid, "depth": 50, "level": 2}),
+        (BS + "/bgw/quote/orderBook", {"ids": tid, "count": 50}),
+        (BS + "/bgw/quote/orderBook", {"ids": tid, "size": 50}),
+        (BS + "/bgw/quote/depth", {"ids": tid}),
+        (BS + "/bgw/quote/depth", {"tickerId": tid}),
+        (BS + "/quote/depth", {"tickerId": tid}),
+        (BS + "/bgw/quote/level2", {"ids": tid}),
+    ]
+    adaylar = []
+    for url, prm in denemeler:
+        try:
+            r = requests.get(url, params=prm, headers=HD, timeout=5)
+            adaylar.append({"yol": url.replace(BS, ""), "param": list(prm), "http": r.status_code, "uzunluk": len(r.text), "bas": r.text[:110]})
+        except Exception as e:
+            adaylar.append({"yol": url.replace(BS, ""), "hata": str(e)[:60]})
+    out["adaylar"] = adaylar
     return out
 
 
@@ -163,7 +182,7 @@ def _hesapla(sym):
         nt = "Dengeli, net baskı yok"
     seviye = min(len(bids), len(asks))
     if seviye < 3:
-        nt = f"Webull bu hisse için sadece {seviye} seviye veriyor, alıcı/satıcı oranı güvenilir değil"
+        nt = f"Şu an sadece {seviye} seviye veri alınabiliyor (en iyi alış/satış), alıcı/satıcı oranı güvenilir değil"
     return {
         "sembol": sym, "bid": _kum(bids), "ask": _kum(asks),
         "alici": alici, "satici": satici, "oran": oran,
