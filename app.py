@@ -13072,12 +13072,15 @@ async def _emir_veri(sym):
 
 @app.get("/api/emirtani")
 async def api_emirtani(request: Request, symbol: str = "NVDA"):
+    def yaz(d, kod=200):
+        return Response(content=json.dumps(d, ensure_ascii=False, indent=1), status_code=kod,
+                        media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store"})
     if not is_admin(request):
-        return _yasak()
+        return yaz({"sonuc": "Yönetici girişi yok. Önce bu tarayıcıda /yonetici adresinden giriş yap, sonra bu adresi tekrar aç."}, 403)
     w = globals().get("webull")
     if not w:
-        return JSONResponse({"sonuc": "webull.py yüklenmemiş (repoda app.py ile aynı klasörde olmalı)"})
-    return JSONResponse(await asyncio.to_thread(w.tani, _emir_sembol(symbol)), headers={"Cache-Control": "no-store"})
+        return yaz({"sonuc": "webull.py yüklenmemiş (repoda app.py ile aynı klasörde olmalı)"})
+    return yaz(await asyncio.to_thread(w.tani, _emir_sembol(symbol)))
 
 
 @app.get("/api/emir")
