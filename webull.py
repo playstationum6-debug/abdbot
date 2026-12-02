@@ -14,9 +14,9 @@ def get_tid(sym):
     if sym in DB:
         return DB[sym]
     try:
-        r = requests.get(BS + "/search/pc/tickers", params={"keyword": sym, "pageIndex": 1, "pageSize": 5}, headers=HD, timeout=5).json()
-        for x in r.get("data", []):
-            if x.get("symbol") == sym:
+        r = requests.get(BS + "/search/pc/tickers", params={"keyword": sym, "regionId": 6, "pageIndex": 1, "pageSize": 20}, headers=HD, timeout=5).json()
+        for x in r.get("data", []) or []:
+            if str(x.get("symbol") or x.get("disSymbol") or "").upper() == sym and x.get("tickerId"):
                 DB[sym] = x.get("tickerId")
                 return DB[sym]
     except Exception:
@@ -53,17 +53,48 @@ def _cek(sym):
     if not tid:
         return None, "Sembol bulunamadı"
     try:
-        ob = requests.get(BS + "/bgw/quote/orderBook", params={"ids": tid}, headers=HD, timeout=5).json()
+        ob = requests.get(BS + "/bgw/quote/orderBook", params={"ids": tid, "depth": 50}, headers=HD, timeout=5).json()
         io = ob[0] if isinstance(ob, list) and ob else ob
+        if isinstance(io, dict) and isinstance(io.get("data"), (dict, list)):
+            io = io["data"][0] if isinstance(io["data"], list) and io["data"] else io["data"]
         if not isinstance(io, dict):
-            return None, "Veri gelmedi"
-        b = _seviyeler(io.get("bidList"))
-        a = _seviyeler(io.get("askList"))
+            return None, "Webull veri göndermedi (token süresi dolmuş olabilir)"
+        b = _seviyeler(io.get("bidList") or io.get("bids"))
+        a = _seviyeler(io.get("askList") or io.get("asks"))
         if not b or not a:
-            return None, "Emir defteri boş (token süresi dolmuş olabilir)"
+            return None, "Webull emir defteri boş döndü (bu hisse için seviye 2 yok ya da token süresi dolmuş)"
         return (b, a), None
     except Exception:
         return None, "Webull bağlantı hatası"
+
+
+def tani(sym):
+    """Yönetici için: Webull bağlantısının hangi adımda takıldığını gösterir (token değerleri gösterilmez)."""
+    sym = (sym or "NVDA").upper()[:8]
+    out = {"sembol": sym, "WEBULL_TOKEN_var": bool(TK), "WEBULL_DID_var": bool(DID)}
+    tid = get_tid(sym)
+    out["tickerId"] = tid
+    if not tid:
+        out["sonuc"] = "Sembol Webull aramasında bulunamadı (arama başarısız ya da token geçersiz)"
+        return out
+    try:
+        r = requests.get(BS + "/bgw/quote/orderBook", params={"ids": tid, "depth": 50}, headers=HD, timeout=6)
+        out["http"] = r.status_code
+        out["ham"] = r.text[:600]
+        try:
+            j = r.json()
+            io = j[0] if isinstance(j, list) and j else j
+            if isinstance(io, dict) and isinstance(io.get("data"), (dict, list)):
+                io = io["data"][0] if isinstance(io["data"], list) and io["data"] else io["data"]
+            if isinstance(io, dict):
+                out["anahtarlar"] = list(io.keys())[:15]
+                out["bid_sayisi"] = len(_seviyeler(io.get("bidList") or io.get("bids")))
+                out["ask_sayisi"] = len(_seviyeler(io.get("askList") or io.get("asks")))
+        except Exception:
+            pass
+    except Exception as e:
+        out["sonuc"] = "Bağlantı hatası: " + str(e)[:160]
+    return out
 
 
 def _erime(sym, t, b, a, eb, ea):
@@ -130,11 +161,14 @@ def _hesapla(sym):
         nt = "Satıcı baskın, kırılım zayıf"
     else:
         nt = "Dengeli, net baskı yok"
+    seviye = min(len(bids), len(asks))
+    if seviye < 3:
+        nt = f"Webull bu hisse için sadece {seviye} seviye veriyor, alıcı/satıcı oranı güvenilir değil"
     return {
         "sembol": sym, "bid": _kum(bids), "ask": _kum(asks),
         "alici": alici, "satici": satici, "oran": oran,
         "erime": erime, "not": nt, "onay": oran >= 55 and not al_er,
-        "fark": round(ea - eb, 4), "zaman": int(t),
+        "fark": round(ea - eb, 4), "zaman": int(t), "seviye": seviye,
     }
 
 
@@ -186,6 +220,8 @@ def onay(sym):
     d = emir_defteri(sym)
     if d.get("hata"):
         return {"onay": None, "oran": None, "not": d["hata"], "satici_eriyor": False}
+    if d.get("seviye", 0) < 3:          # tek seviyeli veriyle karar verme: botu engellemez
+        return {"onay": None, "oran": d["oran"], "not": d["not"], "satici_eriyor": False}
     al_er = any(e["taraf"] == "alıcı" for e in d["erime"])
     sat_er = any(e["taraf"] == "satıcı" for e in d["erime"])
     return {"onay": d["oran"] >= ORAN_MIN and not al_er, "oran": d["oran"], "not": d["not"], "satici_eriyor": sat_er}
