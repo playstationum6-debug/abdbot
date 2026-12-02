@@ -13070,6 +13070,16 @@ async def _emir_veri(sym):
     return d
 
 
+@app.get("/api/emirtani")
+async def api_emirtani(request: Request, symbol: str = "NVDA"):
+    if not is_admin(request):
+        return _yasak()
+    w = globals().get("webull")
+    if not w:
+        return JSONResponse({"sonuc": "webull.py yüklenmemiş (repoda app.py ile aynı klasörde olmalı)"})
+    return JSONResponse(await asyncio.to_thread(w.tani, _emir_sembol(symbol)), headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/emir")
 async def api_emir(request: Request, symbol: str = "NVDA"):
     if not _emir_izin(request):
@@ -13097,8 +13107,9 @@ async def api_emiryorum(request: Request, symbol: str = "NVDA"):
         prompt = ("You are a concise US stock order book (Level 2) analyst. Write exactly 3 short Turkish sentences "
                   "for a retail trader: who dominates (buyers or sellers), the key bid/ask walls with price levels, "
                   "and what to watch next. No investment advice, no buy/sell commands. "
+                  "If fewer than 3 levels are available per side, say the data is too thin to judge. "
                   'Answer ONLY JSON: {"yorum": "..."}\n'
-                  f"Symbol: {sym}\nBuyer share of top 10 levels: {d['oran']}%\nSpread: {d['fark']}\n"
+                  f"Symbol: {sym}\nLevels available per side: {d['seviye']}\nBuyer share of top 10 levels: {d['oran']}%\nSpread: {d['fark']}\n"
                   f"Best bid {d['bid'][0][0]:g}, best ask {d['ask'][0][0]:g}\n"
                   f"Largest bid walls, price (size): {duvar(d['bid'])}\nLargest ask walls: {duvar(d['ask'])}\n"
                   f"Walls melting or consumed in the last seconds: {er}\nAuto note: {d['not']}")

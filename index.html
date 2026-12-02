@@ -683,7 +683,7 @@ async function emirYukle(){
 async function emYorum(sym){try{const r=await fetch('/api/emiryorum?symbol='+encodeURIComponent(sym),{credentials:'same-origin'});const j=await r.json();if(EM.s===sym){EM.y=j.yorum||null;emCiz()}}catch(x){}}
 function emCiz(){
   const e=$('emirK');if(!e||!EM.d||EM.s!==DS)return;const d=EM.d;
-  if(d.hata){e.innerHTML='<h4>EMİR DEFTERİ · SEVİYE 2</h4><div class="mu" style="font-size:14px">Bu hisse için emir defteri verisi şu an yok.</div>';return}
+  if(d.hata){e.innerHTML='<h4>EMİR DEFTERİ · SEVİYE 2</h4><div class="mu" style="font-size:14px">${esc(d.hata)}</div>';return}
   e.innerHTML=`<h4>EMİR DEFTERİ · SEVİYE 2</h4>
   <div class="emE"><span class="up">Alıcı %${d.oran}</span><span class="dn">Satıcı %${100-d.oran}</span></div>
   <div class="emB"><i style="width:${d.oran}%"></i></div>
